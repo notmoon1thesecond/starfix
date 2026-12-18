@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Starfix — position from the stars</title>
+  <meta name="description" content="Offline celestial positioning: photograph the night sky, get latitude and longitude.">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Starfix">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Starfix</h1>
+    <p class="tag">Position from the stars. No GPS, no network.</p>
+    <span id="offline" class="pill">loading…</span>
+  </header>
+
+  <main>
+    <section id="how" class="card">
+      <details>
+        <summary>How to take a fix (≈ 5 minutes)</summary>
+        <ol>
+          <li>Somewhere dark, lay the phone <b>flat on the ground, screen up</b>.</li>
+          <li>Camera app → <b>front camera</b> → Night mode on, 3 s timer → shoot. Don't pick the phone up.</li>
+          <li>Swipe back to Starfix and tap <b>Record tilt</b>. Keep hands off for 5 s.</li>
+          <li><b>Turn the phone ~70°</b> where it lies. Repeat steps 2–4 for 4–6 shots in total.</li>
+          <li>Tap <b>Add photos</b>, select those shots, then <b>Compute position</b>.</li>
+        </ol>
+        <p class="note">Why the turning? The phone's tilt sensor has a fixed error that turns with the phone,
+        while the true zenith stays put among the stars — so turning lets Starfix measure and remove that error.</p>
+      </details>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>1 · Tilt readings</h2><span id="tiltCount" class="count">0</span></div>
+      <button id="recordTilt" class="big">Record tilt</button>
+      <div id="tiltStatus" class="status" aria-live="polite"></div>
+      <ul id="tiltList" class="list"></ul>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2>2 · Star photos</h2><span id="photoCount" class="count">0</span></div>
+      <label class="big button" for="photoInput">Add photos</label>
+      <input id="photoInput" type="file" accept="image/*" multiple hidden>
+      <div id="photoList" class="photos"></div>
+    </section>
+
+    <section class="card">
+      <h2>3 · Position</h2>
+      <button id="compute" class="big" disabled>Compute position</button>
+      <div id="result" aria-live="polite"></div>
+    </section>
+
+    <section class="card small">
+      <div class="row wrap">
+        <button id="demo" class="ghost">Run demo (simulated sky)</button>
+        <button id="export" class="ghost">Export session</button>
+        <button id="reset" class="ghost danger">New session</button>
+      </div>
+      <p class="note">Star catalog: HYG v4.1 (CC BY-SA 4.0). Astronomy: astronomy-engine (MIT). EXIF: exifr (MIT).</p>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

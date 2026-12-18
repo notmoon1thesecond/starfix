@@ -1,0 +1,4 @@
+node_modules/
+data/raw/
+data/realsky/
+.playwright-mcp/

@@ -1,0 +1,19 @@
+{
+  "name": "starfix",
+  "version": "1.0.0",
+  "description": "Offline celestial positioning from phone photos of the night sky",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "vendor": "node tools/vendor.mjs",
+    "catalog": "node tools/build-catalog.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "astronomy-engine": "^2.1.19",
+    "exifr": "^7.1.3"
+  },
+  "private": true
+}
