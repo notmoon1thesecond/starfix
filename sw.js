@@ -1,7 +1,7 @@
 // Offline: cache the whole app (≈ 1 MB incl. star catalog) on first visit. After that, serve from cache
 // instantly and refresh the cache in the background when there is a network (stale-while-revalidate),
 // so updates arrive on the next launch and the app never waits on the network in the field.
-const VERSION = 'starfix-v2';
+const VERSION = 'starfix-v3';
 const ASSETS = [
   './', 'index.html', 'style.css', 'app.js', 'worker.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'data/stars.json',

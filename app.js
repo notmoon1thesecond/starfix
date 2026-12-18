@@ -156,6 +156,7 @@ function renderFix() {
   const warn = [];
   if (f.nShots < 3) warn.push('Fewer than 3 shots: the tilt sensor error could not be calibrated out — expect tens of km error.');
   else if (!f.observable) warn.push(`The phone was only turned through ${f.rollSpreadDeg.toFixed(0)}° — turn it further between shots (aim for 180°+) so the sensor error can be separated.`);
+  if (f.moon && f.moon.altDeg > 0 && f.moon.illum > 0.25) warn.push(`The Moon is up (${Math.round(f.moon.illum * 100)}% lit, ${f.moon.altDeg.toFixed(0)}° high). It washes out fainter stars — a moonless night gives more stars and a steadier fix.`);
   if (f.rmsArcmin > 10) warn.push(`Shots disagree by ${f.rmsArcmin.toFixed(0)}′ — a photo/tilt pairing may be wrong or the phone moved.`);
   const gps = state.gps;
   return `<div class="fix">
@@ -223,7 +224,7 @@ function render() {
     info.innerHTML = `<div><b>${escapeHtml(p.name)}</b> <button class="x" data-del-photo="${i}" aria-label="delete">✕</button></div>
       <div>${new Date(p.timeMs).toLocaleTimeString()}${p.timeNote ? ` · <span class="fail">${escapeHtml(p.timeNote)}</span>` : ''}</div>
       ${p.status === 'solving' ? '<div>Finding stars…</div><div class="bar"><i style="width:60%"></i></div>' : ''}
-      ${p.status === 'solved' ? `<div class="ok">${pl.nMatch} stars matched · ${pl.rmsArcsec.toFixed(0)}″ fit · ${pl.fovDeg.toFixed(0)}° view${pl.cam?.mirrored ? ' · mirrored' : ''}</div>
+      ${p.status === 'solved' ? `<div class="ok">${pl.nMatch} stars matched · ${pl.rmsArcsec.toFixed(0)}″ fit · ${pl.fovDeg.toFixed(0)}° view${pl.cam?.mirrored ? ' · mirrored' : ''}${pl.moon?.inFrame ? ' · Moon in frame (masked)' : ''}</div>
         <div>${(pl.matches ?? []).filter((m) => m.name).slice(0, 4).map((m) => escapeHtml(m.name)).join(', ')}</div>` : ''}
       ${p.status === 'failed' ? `<div class="fail">${escapeHtml(pl?.reason ?? 'failed')}</div>` : ''}`;
     el.append(info); list.append(el);
