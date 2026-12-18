@@ -25,7 +25,7 @@ const camOut = (cam) => ({ R: cam.R, f: cam.f, k1: cam.k1, mirrored: cam.mirrore
 function plateOut(plate, dets, bin) {
   return {
     ok: plate.ok, reason: plate.reason, nMatch: plate.nMatch, rmsPx: plate.rmsPx, rmsArcsec: plate.rmsArcsec, fovDeg: plate.fovDeg,
-    ms: plate.ms, cam: plate.cam ? camOut(plate.cam) : null, bin,
+    ms: plate.ms, cam: plate.cam ? camOut(plate.cam) : null, bin, moon: plate.moon ?? null,
     matches: (plate.matches ?? []).map((m) => ({ x: m.x, y: m.y, v: m.v, name: m.name, mag: m.mag, planet: m.planet })),
     dets: dets.slice(0, 80).map((d) => ({ x: d.x, y: d.y })),
   };

@@ -18,6 +18,14 @@ phone.
 3. **Zenith → position.** The zenith's declination *is* your latitude. Its right ascension, compared
    with sidereal time from the photo's timestamp, *is* your longitude (`lib/astro.js`).
 
+### The Moon and planets
+
+Bright planets are added to the catalog at each photo's time, so they're recognised instead of
+confusing the pattern matching. **The Moon is deliberately not used as a reference:** it's close enough
+that where you see it shifts by up to ~1° depending on where you are (parallax). Instead, the area around
+it (disc + parallax + glare, ~2.5°) is masked when judging a solution, photos show "Moon in frame
+(masked)", and the result warns when a bright Moon is up, because it washes out fainter stars.
+
 ### The trick that makes a phone accurate enough
 
 1° of error in "up" is 111 km on the ground, and a phone's tilt sensor plus camera misalignment are off
@@ -47,7 +55,7 @@ and runs the real pipeline on it, so you can see the whole thing work without a 
 
 ## Validation
 
-`npm test` runs 25 tests:
+`npm test` runs 29 tests:
 - **Sky math** against astronomy-engine: apparent star places agree to < 2″ (~60 m).
 - **Plate solver** on simulated skies: 60–90° fields of view, wrong focal guesses, mirrored images,
   light pollution, and pure noise, which must be *rejected*.
@@ -55,6 +63,7 @@ and runs the real pipeline on it, so you can see the whole thing work without a 
   64 stars and a 10⁻⁹⁴ false-match probability. Independent check: at the photo's EXIF time and GPS
   position, the solved image centre is 88.5° up, i.e. the photographer aimed straight up, as expected.
 - **End-to-end sessions**: New Haven, Sydney (mirrored selfies) and Reykjavik, each 0.15–0.41 km from truth.
+- **The Moon in frame** (saturated disc + glare, offset by parallax): photos still solve to < 5″ and are flagged.
 
 Plate-solve acceptance needs three independent tests to pass:
 - a Poisson false-alarm probability (corrected for the number of hypotheses tried) below 10⁻⁴;

@@ -1,0 +1,29 @@
+MIT License
+
+Copyright (c) 2026 notmoon1thesecond
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+Third-party content (not covered by the MIT licence above):
+- web/data/stars.json — derived from the HYG Database v4.1 (astronexus), CC BY-SA 4.0.
+- web/vendor/astronomy.js — astronomy-engine by Don Cross, MIT.
+- web/vendor/exifr.js — exifr by Mike Kovarik, MIT.
+- test/fixtures/esino-lario-lumia1020.json — star positions measured from "Night sky, Esino Lario,
+  Wikimania 2016" by Kenrick95 (Wikimedia Commons), CC BY-SA 4.0.

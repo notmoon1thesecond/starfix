@@ -47,11 +47,29 @@ export class Sky {
   }
   /** Bright planets as pseudo-stars (geocentric apparent), so they don't break pattern matching. */
   planets() {
-    const moon = A.GeoMoon(this.time); const mv = normalize([moon.x, moon.y, moon.z]);
-    return [{ name: 'Moon', planet: true, mag: -10, v: this.eqjToEqd(mv) }, ...PLANETS.map((name) => {
+    return PLANETS.map((name) => {
       const g = A.GeoVector(A.Body[name], this.time, true);
       return { name, planet: true, mag: A.Illumination(A.Body[name], this.time).mag, v: this.eqjToEqd(normalize([g.x, g.y, g.z])) };
-    })];
+    });
+  }
+  /**
+   * The Moon is NOT used as a reference point: it is close enough that where you see it shifts by up
+   * to ~1° with your position on Earth (parallax). Instead it is masked out of the star matching, and
+   * reported. v = geocentric direction; at(lat, lon) = where it really appears from that spot.
+   */
+  moon() {
+    const g = A.GeoMoon(this.time); const distKm = Math.hypot(g.x, g.y, g.z) * 149597870.7;
+    const illum = A.Illumination(A.Body.Moon, this.time).phase_fraction;
+    return {
+      v: this.eqjToEqd(normalize([g.x, g.y, g.z])), illum,
+      radiusDeg: Math.asin(1737.4 / distKm) * R2D,
+      at: (lat, lon) => {
+        const obs = new A.Observer(lat, lon, 0);
+        const eq = A.Equator(A.Body.Moon, this.time, obs, true, true);
+        const hor = A.Horizon(this.time, obs, eq.ra, eq.dec, 'normal');
+        return { v: normalize([eq.vec.x, eq.vec.y, eq.vec.z]), altDeg: hor.altitude, azDeg: hor.azimuth };
+      },
+    };
   }
   zenith(latDeg, lonDeg) {
     const th = (this.gastDeg + lonDeg) * D2R, ph = latDeg * D2R;

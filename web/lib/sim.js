@@ -5,7 +5,7 @@ import { skyEntries, makeCamera, skyToPixel } from './plate.js';
 import { rng, normalize, cross, mulMM, transpose, mulMV, axisAngle, rotZ, add, scale } from './linalg.js';
 
 /** Render stars (apparent EQD vectors, optionally refracted for `zenith`) into an 8-bit-like luminance image. */
-export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, noise = 2.5, F0 = 20000, seed = 1, zenith = null, hotPixels = 0, gradient = 0 } = {}) {
+export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, noise = 2.5, F0 = 20000, seed = 1, zenith = null, hotPixels = 0, gradient = 0, moon = null } = {}) {
   const { width: W, height: H } = cam; const R = rng(seed);
   const data = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data[y * W + x] = bg + gradient * (x / W) + noise * R.normal();
@@ -21,6 +21,17 @@ export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, no
       data[y * W + x] += k * Math.exp(-((x - p.u) ** 2 + (y - p.v) ** 2) / (2 * psf * psf));
     }
     truth.push({ u: p.u, v: p.v, mag: e.mag, name: e.name, peak: k });
+  }
+  if (moon) {
+    // saturated lunar disc (0.26° semi-diameter) plus a broad glare halo that brightens the sky around it
+    const p = skyToPixel(cam, moon.v);
+    if (p) {
+      const rPx = Math.tan(0.26 * Math.PI / 180) * cam.f, glare = moon.glarePx ?? 6 * rPx;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const d = Math.hypot(x - p.u, y - p.v);
+        data[y * W + x] += d <= rPx ? 400 : 160 * Math.exp(-(d - rPx) / glare);
+      }
+    }
   }
   for (let i = 0; i < hotPixels; i++) data[Math.floor(R.u() * W * H)] += 200;
   for (let i = 0; i < data.length; i++) data[i] = Math.min(255, Math.max(0, data[i]));
