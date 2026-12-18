@@ -1,5 +1,7 @@
 # Starfix — position from the stars
 
+**Live app: https://notmoon1thesecond.github.io/starfix/** (open in Safari → Share → Add to Home Screen)
+
 An offline web app that works out **latitude and longitude from photos of the night sky**, using only an
 iPhone: no GPS, no network, no extra hardware. It installs to the Home Screen and runs entirely on the
 phone.
@@ -79,8 +81,8 @@ npm run serve          # http://localhost:8765
 ```
 
 An iPhone needs **HTTPS** for motion sensors and offline install. For a quick test,
-`cloudflared tunnel --url http://localhost:8765` gives a temporary https link. For permanent use, host
-`web/` on any static host (e.g. GitHub Pages), open it in Safari, then Share → Add to Home Screen.
+`cloudflared tunnel --url http://localhost:8765` gives a temporary https link. The permanent copy is on
+GitHub Pages (the `gh-pages` branch = the `web/` folder). Publish changes with `npm run deploy`.
 
 ## Layout
 
