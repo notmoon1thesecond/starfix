@@ -64,8 +64,8 @@ $('recordTilt').addEventListener('click', async () => {
     const samples = await recordMotion();
     const st = tiltStats(samples);
     if (st.moving) { setStatus(`The phone moved (jitter ${st.jitterDeg.toFixed(3)}°). Let it rest and record again.`, 'bad'); return; }
-    if (state.camera === 'front' && st.tiltDeg > 25) setStatus(`Saved — but the phone is tilted ${st.tiltDeg.toFixed(0)}°. Flat is best.`, 'warn');
-    else setStatus(state.camera === 'back' ? 'Saved. Now turn the setup ~70° to face new sky, lean it again, and take the next photo.' : 'Saved. Now turn the phone ~70° and take the next photo.');
+    if (state.camera === 'front' && st.tiltDeg > 25) setStatus(`Saved (tilted ${st.tiltDeg.toFixed(0)}°)`, 'warn');
+    else setStatus('Saved');
     state.tilts.push({ t: Date.now(), up: st.mean, upStdRad: st.stdErrRad, jitterDeg: st.jitterDeg, tiltDeg: st.tiltDeg, n: samples.length });
     save(); render();
   } catch (e) { setStatus(e.message, 'bad'); }
@@ -151,9 +151,9 @@ const ago = (ms) => { const h = ms / 3600e3; return h < 1 ? `${Math.max(1, Math.
 function renderSat(msg = null, cls = '') {
   const el = $('satStatus');
   if (msg) { el.textContent = msg; el.className = `status ${cls}`; return; }
-  if (!satStatus) { el.textContent = 'No satellite data yet — download it while you have signal (≈ 1 MB).'; el.className = 'status warn'; return; }
+  if (!satStatus) { el.textContent = 'No satellite data yet'; el.className = 'status warn'; return; }
   const age = Date.now() - satStatus.fetchedAt;
-  el.textContent = `${satStatus.count.toLocaleString()} satellites · updated ${ago(age)}${age > 7 * 86400e3 ? ' — getting old, update for best accuracy' : ''}`;
+  el.textContent = `${satStatus.count.toLocaleString()} satellites · updated ${ago(age)}${age > 7 * 86400e3 ? ' · out of date' : ''}`;
   el.className = `status ${age > 7 * 86400e3 ? 'warn' : ''}`;
 }
 async function updateSats(auto = false) {

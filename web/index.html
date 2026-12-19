@@ -18,45 +18,16 @@
 <body>
   <header>
     <h1>Starfix</h1>
-    <p class="tag">Position from the stars. No GPS, no network.</p>
     <span id="offline" class="pill">loading…</span>
   </header>
 
   <main>
-    <section id="how" class="card">
-      <details>
-        <summary>How to take a fix (≈ 5 minutes)</summary>
-        <ol class="only-front">
-          <li>Somewhere dark, lay the phone <b>flat on the ground, screen up</b>.</li>
-          <li>Camera app → <b>front camera</b> → Night mode on, 3 s timer → shoot. Don't pick the phone up.</li>
-          <li>Swipe back to Starfix and tap <b>Record tilt</b>. Keep hands off for 5 s.</li>
-          <li><b>Turn the phone ~70°</b> where it lies. Repeat steps 2–4 for 4–6 shots in total.</li>
-          <li>Tap <b>Add photos</b>, select those shots, then <b>Compute position</b>.</li>
-        </ol>
-        <ol class="only-back">
-          <li>Somewhere dark, <b>lean the phone</b> against something solid (a rock, a bag, a wall), screen toward you,
-          so the main camera on the back looks up at open sky, roughly 40–70° high.</li>
-          <li>Camera app → <b>main camera (1×)</b> → Night mode on, 3 s timer → shoot (a volume button works). Touch it gently — it must not shift.</li>
-          <li>Swipe back to Starfix and tap <b>Record tilt</b>, gently. Keep hands off for 5 s.</li>
-          <li><b>Turn the whole setup ~70°</b> to face a new part of the sky and lean it again. Repeat steps 2–4 for 4–6 shots in total.</li>
-          <li>Tap <b>Add photos</b>, select those shots, then <b>Compute position</b>.</li>
-        </ol>
-        <p class="note">Bonus — satellites: in the first ~2 hours after dusk (and before dawn) sunlit satellites
-        cross the sky. A trail in a photo is a second, independent position measurement that doesn't use the tilt
-        sensor, and Starfix finds and uses it automatically. Update satellite data while you have signal; it stays
-        good for several days offline.</p>
-        <p class="note">Why the turning? The phone's tilt sensor has a fixed error that turns with the phone,
-        while the true zenith stays put among the stars — so turning lets Starfix measure and remove that error.</p>
-      </details>
-    </section>
-
     <section class="card">
       <div class="row"><h2>Camera</h2>
         <div class="seg" role="radiogroup" aria-label="Camera">
           <button id="camBack" role="radio">Main (back)</button><button id="camFront" role="radio">Selfie (front)</button>
         </div>
       </div>
-      <p class="note">Use the same camera for every shot in a session. The main camera sees fainter stars; the selfie camera lets the phone lie flat.</p>
     </section>
 
     <section class="card">
