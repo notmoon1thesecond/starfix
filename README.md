@@ -44,6 +44,48 @@ error together. It's the same reversal idea surveyors use to remove instrument e
 Simulation assumes a clean sensor (0.003° noise per reading). **Real-phone accuracy is not yet measured.**
 The app has a "Compare with GPS" button and session export so field tests can measure it.
 
+### Satellites: a second, independent fix
+
+Stars are so far away that they look the same from anywhere on Earth. Only the vertical (the tilt sensor)
+ties them to a place. **A low satellite is 400–2,000 km away, so where it appears against the stars
+depends directly on where you stand**: moving 1 km shifts a satellite 600 km away by about 6′. The plate
+solve measures that easily. Each satellite trail in a photo is therefore a position measurement that
+doesn't touch the tilt sensor. Geodesists did this in the 1960s ("satellite triangulation"); Starfix does
+it with a phone.
+
+- **Detection** (`lib/streaks.js`): connected thin, straight components are joined into trails, and
+  points are measured along each one. Star detection ignores the trail, so it can't turn into a row of
+  fake "stars".
+- **Identification** (`lib/sats.js`):
+  - Every catalogued satellite that is sunlit and above the horizon is propagated with SGP4
+    ([satellite.js](https://github.com/shashwatak/satellite-js)) and compared with the trail.
+  - Hypotheses (single trails, then pairs of trails) are scored jointly.
+  - An answer is accepted only if no clearly different answer fits almost as well.
+  - A trail that matches nothing, such as an aircraft or a meteor, is left out.
+- **Fit**: only the trail's *sideways* (cross-track) position is used. Along-track position depends on
+  the photo clock and on the elements' along-track drift, so the fit leaves it free. The result is fused
+  with the tilt fix by least squares, and "Satellites alone" is shown separately so you can compare the
+  two.
+- **Data**: CelesTrak's `visual` group (bright objects, including rocket bodies) plus its `active`
+  group, about 15,900 element sets and 1 MB gzipped. The app downloads them while online, auto-refreshes
+  every 12 h at most (and never more than once per 2 h, CelesTrak's limit), and keeps them in their own
+  offline cache.
+- **When**: satellites are only lit for roughly 2 h after dusk and before dawn (all night near midsummer).
+
+| Simulation, real passes over New Haven, 18 Dec 2026 | Error |
+|---|---|
+| 5 shots, tilt only | 0.08 km |
+| 5 shots, satellites only (6 trails) | 0.01 km |
+| **1 shot**, raw tilt sensor | 100 km (or 400–1,400 km if the camera roll is guessed wrong) |
+| **1 shot**, two crossing trails | 0.03 km |
+| Photo clock 8 s wrong + elements drifted 6 km along-track | 0.22 km (the tilt-only fix is 3 km off) |
+
+These assume perfect elements. **Real accuracy is set by element error, which is my assumption, not a
+measurement:** about 0.5 km + 0.3 km/day sideways, plus about 2 km/day along-track. The along-track part
+leaks in at ~5%: a satellite running late is seen later, and meanwhile the Earth has turned you
+~0.35 km/s further. Expect roughly 0.5–1 km per trail with fresh data. One trail only constrains one
+direction. Two trails crossing at a good angle pin the position down without any tilt reading.
+
 ## Use it
 
 1. Somewhere dark, lay the phone **flat, screen up**.
@@ -52,12 +94,16 @@ The app has a "Compare with GPS" button and session export so field tests can me
 4. **Turn the phone ~70°** where it lies; repeat for 4–6 shots in total (aim for 180°+ of turning).
 5. **Add photos** → **Compute position**.
 
-**Run demo** synthesises a full session (5 star photos plus biased tilt readings at a known location)
-and runs the real pipeline on it, so you can see the whole thing work without a night sky.
+Before going offline, let the app download satellite data (automatic when stale, or tap **Update
+satellite data**). Trails in your photos are then used automatically.
+
+**Run demo** synthesises a full session (5 star photos with real satellite passes, plus biased tilt
+readings at a known location, on the evening of 18 Dec 2026) and runs the real pipeline on it, so you
+can see the whole thing work without a night sky.
 
 ## Validation
 
-`npm test` runs 29 tests:
+`npm test` runs 39 tests:
 - **Sky math** against astronomy-engine: apparent star places agree to < 2″ (~60 m).
 - **Plate solver** on simulated skies: 60–90° fields of view, wrong focal guesses, mirrored images,
   light pollution, and pure noise, which must be *rejected*.
@@ -66,6 +112,13 @@ and runs the real pipeline on it, so you can see the whole thing work without a 
   position, the solved image centre is 88.5° up, i.e. the photographer aimed straight up, as expected.
 - **End-to-end sessions**: New Haven, Sydney (mirrored selfies) and Reykjavik, each 0.15–0.41 km from truth.
 - **The Moon in frame** (saturated disc + glare, offset by parallax): photos still solve to < 5″ and are flagged.
+- **Satellites** (CelesTrak elements from 18 Dec 2026, real passes):
+  - SGP4 geometry matches satellite.js look angles to 0.01°.
+  - The trail detector is sub-pixel accurate (≤ 0.1 px off the line) and finds no trails in stars + noise.
+  - Identification works against the full 15,877-object catalogue (every Starlink) in about 1 s.
+  - A single shot with two trails is fixed to < 1 km, and a lone trail on an uncalibrated shot is
+    refused rather than guessed.
+  - The fix survives clock errors and element drift, and fake aircraft trails are rejected.
 
 Plate-solve acceptance needs three independent tests to pass:
 - a Poisson false-alarm probability (corrected for the number of hypotheses tried) below 10⁻⁴;
@@ -75,7 +128,7 @@ Plate-solve acceptance needs three independent tests to pass:
 ## Run it
 
 ```
-npm install            # astronomy-engine + exifr (vendored into web/vendor by `npm run vendor`)
+npm install            # astronomy-engine, exifr, satellite.js (vendored into web/vendor by `npm run vendor`)
 npm test
 npm run serve          # http://localhost:8765
 ```
@@ -92,6 +145,8 @@ web/              the app (no build step)
   lib/detect.js     star detection + centroids + local-sky photometry
   lib/plate.js      lost-in-space plate solver + camera model + acceptance tests
   lib/locate.js     self-calibrating position fit
+  lib/streaks.js    satellite-trail detection
+  lib/sats.js       element sets, SGP4 directions, trail identification + satellite position fit
   lib/pipeline.js   photo -> solution; session -> fix (with refraction iteration)
   lib/session.js    tilt statistics, photo/tilt pairing, formatting
   lib/sim.js        synthetic skies/sessions (tests + Demo mode)
@@ -109,10 +164,15 @@ test/             node:test suites + real-photo fixture
   tilt reading.
 - Photo time comes from EXIF (`DateTimeOriginal` + offset, + half the exposure). The phone clock must be
   right: 1 s ≈ 0.46 km of longitude at the equator.
+- Satellite fixes assume you're near sea level: being high up shifts low-elevation satellites. Mountain
+  users should expect some extra error (not yet modelled).
+- Satellite fixes need the photo's EXIF exposure time to be roughly right. How iPhone Night mode reports
+  stacked exposures isn't verified yet; the timing gate is ±20 s to allow for it.
 - Method 2 (water-pan artificial horizon, no accelerometer at all) shares this solver and comes next.
 
 ## Credits
 
 Star catalog: [HYG Database](https://github.com/astronexus/HYG-Database) v4.1, CC BY-SA 4.0 (Hipparcos-derived).
+Satellite elements: [CelesTrak](https://celestrak.org) (T.S. Kelso). Orbits: [satellite.js](https://github.com/shashwatak/satellite-js) (MIT).
 Astronomy: [astronomy-engine](https://github.com/cosinekitty/astronomy) (MIT). EXIF: [exifr](https://github.com/MikeKovarik/exifr) (MIT).
 Test photo: "Night sky, Esino Lario, Wikimania 2016" by Kenrick95, CC BY-SA 4.0.

@@ -27,3 +27,5 @@ Third-party content (not covered by the MIT licence above):
 - web/vendor/exifr.js — exifr by Mike Kovarik, MIT.
 - test/fixtures/esino-lario-lumia1020.json — star positions measured from "Night sky, Esino Lario,
   Wikimania 2016" by Kenrick95 (Wikimedia Commons), CC BY-SA 4.0.
+- web/vendor/satellite/ — satellite.js (pure-JS SGP4 core) by Shashwat Kandadai et al., MIT (LICENSE.md inside).
+- web/data/sats-demo.tle, test/fixtures/*.tle* — orbital element sets from CelesTrak (celestrak.org).

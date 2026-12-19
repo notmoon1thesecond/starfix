@@ -14,7 +14,8 @@
   "type": "module",
   "dependencies": {
     "astronomy-engine": "^2.1.19",
-    "exifr": "^7.1.3"
+    "exifr": "^7.1.3",
+    "satellite.js": "^7.2.0"
   },
   "private": true,
   "homepage": "https://notmoon1thesecond.github.io/starfix/"

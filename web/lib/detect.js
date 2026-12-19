@@ -3,7 +3,7 @@
 // img = {data: Float32Array (luminance, row-major), width, height}
 // returns [{x, y, flux, peak, snr}] sorted brightest first (x,y in pixel units, pixel centres at integers).
 
-function blockBackground(img, B) {
+export function blockBackground(img, B) {
   const { data, width: W, height: H } = img;
   const gw = Math.ceil(W / B), gh = Math.ceil(H / B); const grid = new Float32Array(gw * gh);
   const buf = [];
@@ -26,14 +26,14 @@ function blockBackground(img, B) {
   return { grid: sm, gw, gh, B };
 }
 
-function bgAt(bg, x, y) {
+export function bgAt(bg, x, y) {
   const fx = Math.min(Math.max((x + 0.5) / bg.B - 0.5, 0), bg.gw - 1), fy = Math.min(Math.max((y + 0.5) / bg.B - 0.5, 0), bg.gh - 1);
   const x0 = Math.floor(fx), y0 = Math.floor(fy), x1 = Math.min(x0 + 1, bg.gw - 1), y1 = Math.min(y0 + 1, bg.gh - 1);
   const tx = fx - x0, ty = fy - y0, g = bg.grid, w = bg.gw;
   return (g[y0 * w + x0] * (1 - tx) + g[y0 * w + x1] * tx) * (1 - ty) + (g[y1 * w + x0] * (1 - tx) + g[y1 * w + x1] * tx) * ty;
 }
 
-function robustSigma(arr, step) {
+export function robustSigma(arr, step) {
   const s = [];
   for (let i = 0; i < arr.length; i += step) s.push(arr[i]);
   s.sort((a, b) => a - b);
@@ -42,7 +42,7 @@ function robustSigma(arr, step) {
   return 1.4826 * dev[dev.length >> 1] || 1e-6;
 }
 
-export function detectStars(img, { k = 5, maxStars = 120, border = 8, maxCorePx = 300, block = 64 } = {}) {
+export function detectStars(img, { k = 5, maxStars = 120, border = 8, maxCorePx = 300, block = 64, exclude = null } = {}) {
   const { data, width: W, height: H } = img;
   const bg = blockBackground(img, block);
   const res = new Float32Array(W * H);
@@ -65,7 +65,7 @@ export function detectStars(img, { k = 5, maxStars = 120, border = 8, maxCorePx 
       if (!dx && !dy) continue; const u = sm[i + dy * W + dx];
       if (u > v || (u === v && (dy < 0 || (dy === 0 && dx < 0)))) { isMax = false; break; }
     }
-    if (isMax) cands.push({ x, y, v });
+    if (isMax && !(exclude && exclude(x, y))) cands.push({ x, y, v });
   }
   const out = [];
   for (const c of cands) {

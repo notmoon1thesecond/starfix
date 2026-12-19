@@ -96,11 +96,12 @@ async function addPhoto(file) {
     timeNote = timeMs != null ? 'time zone assumed from this phone' : '';
   }
   if (timeMs == null) { timeMs = file.lastModified; timeNote = 'no EXIF time — using file time (less accurate)'; }
-  if (typeof exif.ExposureTime === 'number' && exif.ExposureTime > 0.2) timeMs += (exif.ExposureTime * 1000) / 2; // mid-exposure
+  const expMs = typeof exif.ExposureTime === 'number' && exif.ExposureTime > 0 ? exif.ExposureTime * 1000 : null;
+  if (expMs > 200) timeMs += expMs / 2; // mid-exposure
   const bmp = await createImageBitmap(file);
   const f35 = Number(exif.FocalLengthIn35mmFormat) || null;
   const fGuess = f35 ? (f35 * Math.hypot(bmp.width, bmp.height)) / 43.267 : null;
-  await solvePhoto({ id, name: file.name, timeMs, timeNote, fGuess, lens: exif.LensModel ?? '' }, bmp);
+  await solvePhoto({ id, name: file.name, timeMs, expMs, timeNote, fGuess, lens: exif.LensModel ?? '' }, bmp);
 }
 
 async function solvePhoto(meta, bmp, rgbaBuffer = null) {
@@ -128,12 +129,49 @@ function makeThumb(bmp) {
 function drawOverlay(photo) {
   if (!photo.thumb || !photo.plate?.matches) return;
   const c = photo.thumb, ctx = c.getContext('2d'); const s = (c.width / photo.width) * (photo.plate.bin ?? 1);
-  ctx.filter = 'none'; ctx.strokeStyle = '#ff3b2f'; ctx.fillStyle = '#ff6a5c'; ctx.lineWidth = 1.5; ctx.font = '11px system-ui';
+  ctx.filter = 'none';
+  // satellite trails: dashed amber line through the measured points
+  ctx.strokeStyle = '#ffb02e'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+  for (const t of photo.plate.streaks ?? []) { ctx.beginPath(); t.pts.forEach(([u, v], i) => (i ? ctx.lineTo(u * s, v * s) : ctx.moveTo(u * s, v * s))); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#ff3b2f'; ctx.fillStyle = '#ff6a5c'; ctx.lineWidth = 1.5; ctx.font = '11px system-ui';
   for (const m of photo.plate.matches) {
     ctx.beginPath(); ctx.arc(m.x * s, m.y * s, 5, 0, Math.PI * 2); ctx.stroke();
     if (m.name && m.mag < 2.6) ctx.fillText(m.name, m.x * s + 7, m.y * s + 4);
   }
 }
+
+// ---------- satellite data (downloaded while online, used offline) ----------
+const SAT_STALE_MS = 12 * 3600e3;
+let satStatus = null;
+const ago = (ms) => { const h = ms / 3600e3; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+function renderSat(msg = null, cls = '') {
+  const el = $('satStatus');
+  if (msg) { el.textContent = msg; el.className = `status ${cls}`; return; }
+  if (!satStatus) { el.textContent = 'No satellite data yet — download it while you have signal (≈ 1 MB).'; el.className = 'status warn'; return; }
+  const age = Date.now() - satStatus.fetchedAt;
+  el.textContent = `${satStatus.count.toLocaleString()} satellites · updated ${ago(age)}${age > 7 * 86400e3 ? ' — getting old, update for best accuracy' : ''}`;
+  el.className = `status ${age > 7 * 86400e3 ? 'warn' : ''}`;
+}
+async function updateSats(auto = false) {
+  const btn = $('satUpdate'); btn.disabled = true; if (!auto) renderSat('Downloading satellite data…');
+  try {
+    satStatus = (await call({ type: 'satUpdate' })).status; renderSat();
+    if (satStatus.partial && !auto) renderSat(`${satStatus.count.toLocaleString()} satellites — part of the update failed (${satStatus.partial})`, 'warn');
+  }
+  catch (e) { if (!auto) renderSat(navigator.onLine ? `Download failed: ${e.message}` : 'Offline — update when you have signal.', 'bad'); else renderSat();
+    console.warn('satellite update:', e.message); }
+  finally { btn.disabled = false; }
+}
+$('satUpdate').addEventListener('click', () => updateSats(false));
+call({ type: 'satStatus' }).then((r) => {
+  satStatus = r.status; renderSat();
+  // auto-refresh when stale — but at most one automatic attempt per 2 h (CelesTrak's own limit)
+  const last = Number(localStorage.getItem('starfix.satTry')) || 0;
+  if (navigator.onLine && Date.now() - last > 2 * 3600e3 && (!satStatus || Date.now() - satStatus.fetchedAt > SAT_STALE_MS)) {
+    localStorage.setItem('starfix.satTry', String(Date.now())); updateSats(true);
+  }
+}).catch(() => renderSat());
 
 // ---------- 3. compute ----------
 $('compute').addEventListener('click', async () => {
@@ -141,14 +179,15 @@ $('compute').addEventListener('click', async () => {
   if (pairs.length < 1) return;
   $('compute').disabled = true; $('result').innerHTML = '<p class="sub">Solving…</p>';
   try {
-    const shots = pairs.map(({ photo, tilt }) => ({ plate: photo.plate, timeMs: photo.timeMs, up: tilt.up, upStdRad: tilt.upStdRad }));
-    const r = await call({ type: 'locate', shots });
-    state.fix = { ...r.fix, at: Date.now(), pairs: pairs.length };
+    const shots = pairs.map(({ photo, tilt }) => ({ plate: photo.plate, timeMs: photo.timeMs, expMs: photo.expMs, up: tilt.up, upStdRad: tilt.upStdRad }));
+    const r = await call({ type: 'locate', shots, satSource: pairs.some((p) => p.photo.demo) ? 'demo' : 'live' });
+    state.fix = { ...r.fix, at: Date.now(), pairs: pairs.length, satCount: r.satCount, trails: shots.reduce((a, s) => a + (s.plate.streaks?.length ?? 0), 0) };
     save(); render();
   } catch (e) { $('result').innerHTML = `<p class="warnbox">${escapeHtml(e.message)}</p>`; }
   finally { $('compute').disabled = false; }
 });
 
+const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`);
 function renderFix() {
   const f = state.fix; if (!f) return '';
   const ll = formatLatLon(f.lat, f.lon);
@@ -159,15 +198,25 @@ function renderFix() {
   if (f.moon && f.moon.altDeg > 0 && f.moon.illum > 0.25) warn.push(`The Moon is up (${Math.round(f.moon.illum * 100)}% lit, ${f.moon.altDeg.toFixed(0)}° high). It washes out fainter stars — a moonless night gives more stars and a steadier fix.`);
   if (f.rmsArcmin > 10) warn.push(`Shots disagree by ${f.rmsArcmin.toFixed(0)}′ — a photo/tilt pairing may be wrong or the phone moved.`);
   const gps = state.gps;
+  const sat = f.sat, tilt = f.tilt;
+  if (f.trails && !f.satCount) warn.push(`The photos show ${f.trails} satellite trail${f.trails > 1 ? 's' : ''}, but no satellite data is downloaded. Tap “Update satellite data” while you have signal, then compute again.`);
+  const used = sat?.matched?.length ? sat.matched : [];
+  const satHtml = sat ? `<div class="satbox">${used.length
+    ? `<b>Satellites:</b> ${used.length} of ${sat.nStreaks} trail${sat.nStreaks > 1 ? 's' : ''} identified — ${[...new Set(used.map((m) => m.name))].map(escapeHtml).join(', ')}`
+    : `<b>Satellites:</b> ${sat.nStreaks} trail${sat.nStreaks > 1 ? 's' : ''} seen, none used — ${escapeHtml(sat.reason ?? 'no match')}`}</div>` : '';
+  const line = (label, p, err) => `<span>${label}</span><b>${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}${p.sigmaKm?.radius ? ` ±${fmtKm(p.sigmaKm.radius)}` : ''}${gps && err ? ` · off by ${fmtKm(kmBetween(p, gps))}` : ''}</b>`;
   return `<div class="fix">
     <div class="coords">${ll.text}</div>
     <div class="sub">${f.lat.toFixed(4)}, ${f.lon.toFixed(4)} · ±${sig < 10 ? sig.toFixed(1) : sig.toFixed(0)} km (1σ) · ${f.usedShots} shots</div>
+    ${satHtml}
     ${warn.map((w) => `<div class="warnbox">${escapeHtml(w)}</div>`).join('')}
     <div class="kv">
       <span>Fit residual</span><b>${f.rmsArcmin.toFixed(2)}′ rms</b>
       <span>Sensor offset found</span><b>${f.offsetArcmin.map((v) => v.toFixed(1) + '′').join(', ')}</b>
       <span>Phone turned through</span><b>${f.rollSpreadDeg.toFixed(0)}°</b>
       <span>Single raw shot would say</span><b>${f.uncalibrated.lat.toFixed(3)}, ${f.uncalibrated.lon.toFixed(3)}</b>
+      ${used.length && tilt ? line('Tilt sensor alone', tilt, true) : ''}
+      ${used.length && sat.satOnly ? line('Satellites alone', sat.satOnly, true) : ''}
       ${gps ? `<span>${gps.demo ? 'True position (demo)' : 'GPS (for comparison)'}</span><b>${gps.lat.toFixed(4)}, ${gps.lon.toFixed(4)}${gps.demo ? '' : ` ±${Math.round(gps.acc)} m`}</b>
       <span>Starfix error</span><b>${kmBetween(f, gps).toFixed(2)} km</b>
       <span>Raw single shot error</span><b>${kmBetween(f.uncalibrated, gps).toFixed(1)} km</b>` : ''}
@@ -197,11 +246,14 @@ $('demo').addEventListener('click', async () => {
   try {
     state.tilts = []; state.photos = []; state.fix = null; state.gps = null; render();
     const truth = { lat: 41.3083, lon: -72.9279 };            // a known spot to compare against
-    const r = await call({ type: 'demo', options: { ...truth, t0: Date.now() - 6 * 60000 } });
+    // a real evening (18 Dec 2026, New Haven) with real satellite passes overhead, simulated as 10 s exposures
+    const U = (h, m, sec) => Date.UTC(2026, 11, 18, h, m, sec);
+    const times = [U(22, 56, 58), U(22, 58, 45), U(23, 0, 10), U(23, 16, 10), U(23, 21, 0)];
+    const r = await call({ type: 'demo', options: { ...truth, times, satellites: true, expMs: 10000 } });
     for (const [i, s] of r.shots.entries()) {
       state.tilts.push({ t: s.timeMs + 20000, up: s.up, upStdRad: s.upStdRad, jitterDeg: 0.002, tiltDeg: 2, n: 240, demo: true });
       const bmp = await createImageBitmap(new ImageData(new Uint8ClampedArray(s.rgba.slice(0)), s.width, s.height));
-      await solvePhoto({ id: `demo-${i}`, name: `simulated-${i + 1}.png`, timeMs: s.timeMs, timeNote: 'simulated', fGuess: s.fGuess, demo: true }, bmp, s.rgba);
+      await solvePhoto({ id: `demo-${i}`, name: `simulated-${i + 1}.png`, timeMs: s.timeMs, expMs: s.expMs, timeNote: 'simulated', fGuess: s.fGuess, demo: true }, bmp, s.rgba);
     }
     state.gps = { ...truth, acc: 0, t: Date.now(), demo: true };
     $('compute').click();
@@ -224,7 +276,7 @@ function render() {
     info.innerHTML = `<div><b>${escapeHtml(p.name)}</b> <button class="x" data-del-photo="${i}" aria-label="delete">✕</button></div>
       <div>${new Date(p.timeMs).toLocaleTimeString()}${p.timeNote ? ` · <span class="fail">${escapeHtml(p.timeNote)}</span>` : ''}</div>
       ${p.status === 'solving' ? '<div>Finding stars…</div><div class="bar"><i style="width:60%"></i></div>' : ''}
-      ${p.status === 'solved' ? `<div class="ok">${pl.nMatch} stars matched · ${pl.rmsArcsec.toFixed(0)}″ fit · ${pl.fovDeg.toFixed(0)}° view${pl.cam?.mirrored ? ' · mirrored' : ''}${pl.moon?.inFrame ? ' · Moon in frame (masked)' : ''}</div>
+      ${p.status === 'solved' ? `<div class="ok">${pl.nMatch} stars matched · ${pl.rmsArcsec.toFixed(0)}″ fit · ${pl.fovDeg.toFixed(0)}° view${pl.cam?.mirrored ? ' · mirrored' : ''}${pl.moon?.inFrame ? ' · Moon in frame (masked)' : ''}${pl.streaks?.length ? ` · ${pl.streaks.length} satellite trail${pl.streaks.length > 1 ? 's' : ''}` : ''}</div>
         <div>${(pl.matches ?? []).filter((m) => m.name).slice(0, 4).map((m) => escapeHtml(m.name)).join(', ')}</div>` : ''}
       ${p.status === 'failed' ? `<div class="fail">${escapeHtml(pl?.reason ?? 'failed')}</div>` : ''}`;
     el.append(info); list.append(el);

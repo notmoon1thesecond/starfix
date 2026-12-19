@@ -51,7 +51,7 @@ export function singleShot(shot, C) {
  */
 export function locate(shots, { camera = 'front', fitOffset = true } = {}) {
   if (!shots.length) throw new Error('no shots');
-  let best = null;
+  let best = null; const alternatives = [];
   for (const cand of cameraToDeviceCandidates(camera)) {
     const C = cand.C, Ct = transpose(C);
     // orient each reading so "up" is on the camera's side (the camera points at the sky)
@@ -78,6 +78,7 @@ export function locate(shots, { camera = 'front', fitOffset = true } = {}) {
       return Math.acos(Math.min(1, dot(pred, ups[i]))) * R2D * 60;
     });
     const rms = Math.sqrt(perShot.reduce((a, v) => a + v * v, 0) / perShot.length);
+    alternatives.push({ camera: cand.name, lat: sol.p[0], lon: wrap180(sol.p[1]), rmsArcmin: rms });
     if (!best || rms < best.rms) best = { cand, sol, lat, lon, dx, dy, perShot, rms, withOffset, singles, init };
   }
   const { sol, lat, lon, dx, dy, perShot, rms, withOffset, cand, singles, init } = best;
@@ -99,6 +100,8 @@ export function locate(shots, { camera = 'front', fitOffset = true } = {}) {
     // baselines: one shot trusting the raw accelerometer, and the plain average of all single shots
     uncalibrated: { ...singles[0], perShot: singles, mean: init },
     nShots: shots.length,
+    // every camera orientation's answer: with too few shots they all fit equally well (see pipeline)
+    alternatives,
   };
 }
 
