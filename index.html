@@ -33,6 +33,10 @@
           <li><b>Turn the phone ~70°</b> where it lies. Repeat steps 2–4 for 4–6 shots in total.</li>
           <li>Tap <b>Add photos</b>, select those shots, then <b>Compute position</b>.</li>
         </ol>
+        <p class="note">Bonus — satellites: in the first ~2 hours after dusk (and before dawn) sunlit satellites
+        cross the sky. A trail in a photo is a second, independent position measurement that doesn't use the tilt
+        sensor, and Starfix finds and uses it automatically. Update satellite data while you have signal; it stays
+        good for several days offline.</p>
         <p class="note">Why the turning? The phone's tilt sensor has a fixed error that turns with the phone,
         while the true zenith stays put among the stars — so turning lets Starfix measure and remove that error.</p>
       </details>
@@ -50,6 +54,10 @@
       <label class="big button" for="photoInput">Add photos</label>
       <input id="photoInput" type="file" accept="image/*" multiple hidden>
       <div id="photoList" class="photos"></div>
+      <div class="satrow">
+        <div id="satStatus" class="status" aria-live="polite">Satellite data: checking…</div>
+        <button id="satUpdate" class="ghost">Update satellite data</button>
+      </div>
     </section>
 
     <section class="card">
@@ -64,7 +72,7 @@
         <button id="export" class="ghost">Export session</button>
         <button id="reset" class="ghost danger">New session</button>
       </div>
-      <p class="note">Star catalog: HYG v4.1 (CC BY-SA 4.0). Astronomy: astronomy-engine (MIT). EXIF: exifr (MIT).</p>
+      <p class="note">Star catalog: HYG v4.1 (CC BY-SA 4.0). Satellite elements: CelesTrak. Astronomy: astronomy-engine (MIT). Orbits: satellite.js (MIT). EXIF: exifr (MIT).</p>
     </section>
   </main>
 
