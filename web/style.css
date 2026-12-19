@@ -49,3 +49,9 @@ ol { padding-left: 20px; line-height: 1.5; font-size: 15px; }
 .satrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .satrow .status { flex: 1 1 200px; }
 .satbox { border: 1px solid #ffb02e; color: #ffb02e; border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+
+/* camera picker */
+.seg { display: inline-flex; border: 1px solid var(--ink-dim); border-radius: 10px; overflow: hidden; }
+.seg button { background: transparent; border: 0; border-radius: 0; padding: 8px 12px; color: inherit; font: inherit; }
+.seg button[aria-checked="true"] { background: var(--ink-faint); color: var(--ink); }
+body[data-camera="front"] .only-back, body[data-camera="back"] .only-front { display: none; }

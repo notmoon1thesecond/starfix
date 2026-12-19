@@ -89,7 +89,7 @@ export function locate(shots, { camera = 'front', fitOffset = true } = {}) {
   const sLat = cov ? Math.sqrt(Math.max(cov[0][0], 0)) * KM_PER_DEG : Infinity;
   const sLon = cov ? Math.sqrt(Math.max(cov[1][1], 0)) * KM_PER_DEG * Math.cos(lat * D2R) : Infinity;
   // Is the offset actually separable? It needs the phone turned through a decent range between shots.
-  const rollSpread = rollRange(shots.map((s) => s.R));
+  const rollSpread = rollRange(shots.map((s) => s.R), shots.map((s) => zenithAt(lat, lon, s.gastDeg)));
   const observable = withOffset && rollSpread >= 90;
   return {
     lat, lon: wrap180(lon),
@@ -105,14 +105,20 @@ export function locate(shots, { camera = 'front', fitOffset = true } = {}) {
   };
 }
 
-/** Spread of camera roll about the boresight across shots (deg) — how well the offset is observable. */
-export function rollRange(Rs) {
-  const ref = Rs[0];
-  const angles = Rs.map((R) => {
-    // camera x axis in sky frame, measured around the (shared, near-zenith) boresight of shot 0
-    const x = [R[0][0], R[1][0], R[2][0]];
-    const bx = [ref[0][0], ref[1][0], ref[2][0]], by = [ref[0][1], ref[1][1], ref[2][1]];
-    return Math.atan2(dot(x, by), dot(x, bx)) * R2D;
+/**
+ * How far the phone was turned about the vertical between shots (deg): what makes the sensor offset
+ * observable. Measured on the camera axis that is most horizontal: the image x axis for a phone lying
+ * flat (camera looking up), the boresight for a phone leaning up (main camera aimed at the sky).
+ * zs: each shot's zenith (EQD); without it the first shot's boresight stands in for "vertical".
+ */
+export function rollRange(Rs, zs = null) {
+  const col = (R, k) => [R[0][k], R[1][k], R[2][k]];
+  const up = (i) => (zs ? zs[i] : col(Rs[0], 2));
+  const useBore = zs && Math.abs(dot(col(Rs[0], 2), zs[0])) < 0.8;
+  const angles = Rs.map((R, i) => {
+    const z = up(i); const e = normalize([-z[1], z[0], 0]); const n = [-z[2] * e[1], z[2] * e[0], z[0] * e[1] - z[1] * e[0]];
+    const a = col(R, useBore ? 2 : 0);
+    return Math.atan2(dot(a, n), dot(a, e)) * R2D;
   }).sort((a, b) => a - b);
   // largest gap on the circle -> covered range = 360 - gap
   let gap = 360 - (angles[angles.length - 1] - angles[0]);

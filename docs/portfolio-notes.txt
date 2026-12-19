@@ -1,0 +1,85 @@
+STARFIX: engineering notes
+Find your latitude/longitude from phone photos of the night sky. Offline, $0, no GPS.
+
+PROCESS AT A GLANCE (each step: problem -> idea -> test -> result)
+  v1 one photo + tilt      -> sensor error             -> ~100 km off (sim)
+  v2 rotated photos        -> error solved and removed -> <0.1 km (sim)
+  v3 Moon/trail problems   -> mask, detect             -> photos solve again
+  v4 satellite trails      -> 2nd independent source   -> ~0.01-0.2 km (sim)
+  v5 main (back) camera    -> phone leans, not flat    -> 0.12 km (sim)
+  v6 Moon + 1-3 stars      -> fallback for bad skies   -> in progress
+  next: water-pan horizon (no tilt sensor), real-sky field test
+
+MY ROLE (fill in honestly; MIT asks what you personally did)
+- Idea, goals and constraints: me.
+- Design decisions / trade-offs I chose: ...
+- Code: written with an AI coding assistant (Claude); I directed, reviewed, tested: ...
+- Field testing: ...
+
+INSPIRATION
+- B-2 bomber's astro-inertial navigation: a star tracker fixes position without GPS.
+- Question: can a phone do a rough version of that?
+
+GOAL / CONSTRAINTS
+- Phone only (iPhone). No extra hardware, $0, works offline.
+- No Mac, so a web app (PWA) instead of a native app.
+
+1. INITIAL PLAN: take one picture
+- Stars give the exact direction the camera points.
+- The phone's tilt sensor gives which way is "down".
+- Together they give the zenith among the stars, which is your position.
+- Problem: the tilt sensor has a small fixed error (~0.3-1 deg), and 1 deg = ~111 km.
+  Simulation: one shot was ~100 km off. Too inaccurate.
+- Fixes like a precision level, tripod or sextant add cost and hardware.
+  Trade-off: accuracy vs cost. Wanted both.
+
+2. ITERATION: multiple rotated pictures
+- The sensor error is fixed to the phone. The sky is not.
+- Turn the phone between shots and the error shows up differently each time,
+  so the software can solve for it and subtract it (self-calibration).
+- Need ~3-5 shots turned through 180+ deg.
+- Simulation: ~100 km -> under 0.1 km. Real-world estimate: 0.5-5 km (not yet field-tested).
+
+3. PLANNED: water-reflection method
+- Inspired by the sailor's "artificial horizon": a pan of still water is perfectly level.
+- Photograph a star and its reflection; the midpoint direction is exactly horizontal.
+- Removes the tilt sensor entirely. Next to build.
+
+4. PROBLEMS FOUND AND FIXED
+- The Moon: close enough that it appears in a different spot depending on where you are,
+  so it broke star matching. Fix: mask it out and warn when it washes out stars.
+- Satellite trails: streaks became rows of fake stars. Fix: detect trails first.
+
+5. ADDED: satellites as a second position source
+- A satellite trail's exact position against the stars depends on where you stand.
+- Downloaded orbit data (CelesTrak) + SGP4 orbit model.
+- Simulation: ~0.01-0.2 km, independent of the tilt sensor.
+- Limit: still needs enough stars to solve the photo first.
+
+6. ADDED: main (back) camera option
+- Selfie camera = phone flat on the ground, but a weaker sensor.
+- Main camera sees fainter stars, but points out the back: phone must lean up, screen toward you.
+- Problem: the "how far was it turned" check assumed the camera looks straight up.
+  Fix: measure turning about the vertical, on whichever camera axis is level.
+- Simulation: 5 leaning shots -> 0.12 km.
+
+7. IN PROGRESS: Moon fallback for bad skies
+- Idea flipped: the Moon's position shift (parallax) becomes the measurement.
+- Moon + only 1-3 bright stars gives a rough fix (~tens to hundreds of km).
+- Found a simulator bug along the way: it drew the Moon without atmospheric bending
+  (~0.6 arcmin = ~65 km error). Fixed the simulator, not the solver.
+- Problem: an overexposed crescent blooms unevenly, biasing its centre ~1 px (~300 km).
+  Fix: fit a rendered model of the Moon (known phase, blur, overexposure) to the pixels.
+  Simulation: centre error 1.3 px -> ~0.1 px.
+- Checked the Moon position library against NASA JPL Horizons: within 5 arcsec.
+
+TESTING APPROACH
+- Built a sky simulator: renders fake star photos with known true position,
+  plus sensor error, noise, the Moon, and real satellite passes.
+- Every feature is checked against the known answer (automated tests).
+- Live: https://notmoon1thesecond.github.io/starfix/  (field test on a real phone still to do)
+
+KEY LESSONS
+- Turn a fixed error into something you can measure (rotation trick).
+- A problem source (Moon) can become a data source.
+- Verify against ground truth (simulation, JPL) before trusting numbers.

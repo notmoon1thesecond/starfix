@@ -88,6 +88,17 @@ direction. Two trails crossing at a good angle pin the position down without any
 
 ## Use it
 
+Pick the camera at the top of the app: **Selfie (front)** lets the phone lie flat; **Main (back)**
+sees fainter stars but the phone has to lean up. Use one camera for the whole session.
+
+**Main camera:** lean the phone against something solid, screen toward you, so the back camera looks
+up at open sky ~40–70° high. Camera app → 1× → Night mode, 3 s timer → shoot (a volume button works;
+touch gently). Record tilt (gently), then turn the whole setup ~70° to face new sky and lean it again;
+4–6 shots. Turning the phone about the vertical is what separates the tilt sensor's offset, whichever
+way the camera faces (simulated: 5 leaning shots, 0.12 km).
+
+**Selfie camera:**
+
 1. Somewhere dark, lay the phone **flat, screen up**.
 2. Camera app → **front camera** → Night mode, 3 s timer → shoot. Don't pick the phone up.
 3. Switch to Starfix → **Record tilt** (hands off for 5 s).

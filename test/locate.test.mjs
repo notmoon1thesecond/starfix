@@ -71,3 +71,32 @@ for (const [name, truth, t0, mirrored, seed] of [
     assert.ok(kmBetween(fix.uncalibrated, truth) > 20, 'offset must matter in this simulation');
   });
 }
+
+test('main (back) camera: phone leaning up, aimed ~55° high in 5 directions -> position', async (t) => {
+  const { normalize, cross, transpose, rotX, mulMV, axisAngle } = await import('../web/lib/linalg.js');
+  const truth = { lat: 41.31, lon: -72.92 }; const t0 = Date.UTC(2026, 11, 19, 2, 30); const r = rng(9);
+  const shots = [0, 72, 144, 216, 288].map((az, i) => {
+    const timeMs = t0 + i * 45000; const sky = new Sky(timeMs); const z = sky.zenith(truth.lat, truth.lon);
+    const e = normalize(cross([0, 0, 1], z)), n = cross(z, e);
+    const a = (az + 5 * r.normal()) * D2R, el = (55 + 4 * r.normal()) * D2R;
+    const horiz = e.map((v, k) => Math.cos(a) * n[k] + Math.sin(a) * v);
+    const bore = normalize(horiz.map((v, k) => Math.cos(el) * v + Math.sin(el) * z[k]));
+    // device: back camera looks out of the back (−z_dev); top of the phone (y_dev) toward the sky
+    const zd = bore.map((v) => -v); const yd = normalize(z.map((v, k) => v - dot3(z, bore) * bore[k])); const xd = cross(yd, zd);
+    let D = transpose([xd, yd, zd]); D = mulMM(D, axisAngle([0, 0, 1], 3 * D2R * r.normal()));
+    const Rtrue = mulMM(D, rotX(Math.PI));                    // back camera, portrait: camera -> device -> sky
+    const up = accelUp(D, z, [0.3 * D2R, -0.2 * D2R], 0.003 * D2R, r);
+    const cam = makeCamera({ width: W, height: H, f: F, k1: 0.01, R: Rtrue });
+    const { img } = renderSky(cam, skyEntries(sky, catalog, 5.5), { seed: 900 + i, zenith: z });
+    const { plate } = solveImage(img, catalog, { timeMs, fGuess: F * 1.03 });
+    return { plate, sky, up, upStdRad: 0.003 * D2R };
+  });
+  function dot3(p, q) { return p[0] * q[0] + p[1] * q[1] + p[2] * q[2]; }
+  assert.ok(shots.every((s) => s.plate.ok), shots.map((s) => s.plate.reason).join('; '));
+  const fix = solveSession(shots, { camera: 'back' });
+  const err = kmBetween(fix, truth);
+  t.diagnostic(`error ${err.toFixed(2)} km, σ ${fix.sigmaKm.radius.toFixed(2)} km, camera ${fix.camera}, turned ${fix.rollSpreadDeg.toFixed(0)}°, single raw shot ${kmBetween(fix.uncalibrated, truth).toFixed(1)} km`);
+  assert.ok(fix.camera.startsWith('back'), fix.camera);
+  assert.ok(fix.observable && fix.rollSpreadDeg > 200, `turned ${fix.rollSpreadDeg}`);
+  assert.ok(err < 2, `error ${err.toFixed(2)} km`);
+});

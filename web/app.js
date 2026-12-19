@@ -9,6 +9,7 @@ const STORE = 'starfix.session.v1';
 
 // ---------- state ----------
 const state = load() ?? { tilts: [], photos: [], fix: null, gps: null };
+state.camera ??= 'front';
 function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } }
 function save() {
   // photos keep only their small solved summary (no pixels) so storage stays tiny
@@ -63,8 +64,8 @@ $('recordTilt').addEventListener('click', async () => {
     const samples = await recordMotion();
     const st = tiltStats(samples);
     if (st.moving) { setStatus(`The phone moved (jitter ${st.jitterDeg.toFixed(3)}°). Let it rest and record again.`, 'bad'); return; }
-    if (st.tiltDeg > 25) setStatus(`Saved — but the phone is tilted ${st.tiltDeg.toFixed(0)}°. Flat is best.`, 'warn');
-    else setStatus(`Saved. Now turn the phone ~70° and take the next photo.`);
+    if (state.camera === 'front' && st.tiltDeg > 25) setStatus(`Saved — but the phone is tilted ${st.tiltDeg.toFixed(0)}°. Flat is best.`, 'warn');
+    else setStatus(state.camera === 'back' ? 'Saved. Now turn the setup ~70° to face new sky, lean it again, and take the next photo.' : 'Saved. Now turn the phone ~70° and take the next photo.');
     state.tilts.push({ t: Date.now(), up: st.mean, upStdRad: st.stdErrRad, jitterDeg: st.jitterDeg, tiltDeg: st.tiltDeg, n: samples.length });
     save(); render();
   } catch (e) { setStatus(e.message, 'bad'); }
@@ -101,7 +102,9 @@ async function addPhoto(file) {
   const bmp = await createImageBitmap(file);
   const f35 = Number(exif.FocalLengthIn35mmFormat) || null;
   const fGuess = f35 ? (f35 * Math.hypot(bmp.width, bmp.height)) / 43.267 : null;
-  await solvePhoto({ id, name: file.name, timeMs, expMs, timeNote, fGuess, lens: exif.LensModel ?? '' }, bmp);
+  const lensName = String(exif.LensModel ?? '');
+  const exifCamera = /front/i.test(lensName) ? 'front' : /back/i.test(lensName) ? 'back' : null;
+  await solvePhoto({ id, name: file.name, timeMs, expMs, timeNote, fGuess, lens: lensName, exifCamera }, bmp);
 }
 
 async function solvePhoto(meta, bmp, rgbaBuffer = null) {
@@ -180,7 +183,7 @@ $('compute').addEventListener('click', async () => {
   $('compute').disabled = true; $('result').innerHTML = '<p class="sub">Solving…</p>';
   try {
     const shots = pairs.map(({ photo, tilt }) => ({ plate: photo.plate, timeMs: photo.timeMs, expMs: photo.expMs, up: tilt.up, upStdRad: tilt.upStdRad }));
-    const r = await call({ type: 'locate', shots, satSource: pairs.some((p) => p.photo.demo) ? 'demo' : 'live' });
+    const r = await call({ type: 'locate', shots, camera: state.camera, satSource: pairs.some((p) => p.photo.demo) ? 'demo' : 'live' });
     state.fix = { ...r.fix, at: Date.now(), pairs: pairs.length, satCount: r.satCount, trails: shots.reduce((a, s) => a + (s.plate.streaks?.length ?? 0), 0) };
     save(); render();
   } catch (e) { $('result').innerHTML = `<p class="warnbox">${escapeHtml(e.message)}</p>`; }
@@ -244,7 +247,7 @@ $('result').addEventListener('click', (e) => {
 $('demo').addEventListener('click', async () => {
   const btn = $('demo'); btn.disabled = true; btn.textContent = 'Simulating sky…';
   try {
-    state.tilts = []; state.photos = []; state.fix = null; state.gps = null; render();
+    state.tilts = []; state.photos = []; state.fix = null; state.gps = null; setCamera('front');
     const truth = { lat: 41.3083, lon: -72.9279 };            // a known spot to compare against
     // a real evening (18 Dec 2026, New Haven) with real satellite passes overhead, simulated as 10 s exposures
     const U = (h, m, sec) => Date.UTC(2026, 11, 18, h, m, sec);
@@ -260,6 +263,16 @@ $('demo').addEventListener('click', async () => {
   } catch (e) { alert(e.message); }
   finally { btn.disabled = false; btn.textContent = 'Run demo (simulated sky)'; }
 });
+
+// ---------- camera picker ----------
+function setCamera(cam) {
+  if (state.camera !== cam) { state.camera = cam; state.fix = null; save(); }
+  document.body.dataset.camera = cam;
+  $('camBack').setAttribute('aria-checked', String(cam === 'back')); $('camFront').setAttribute('aria-checked', String(cam === 'front'));
+  render();
+}
+$('camBack').addEventListener('click', () => setCamera('back'));
+$('camFront').addEventListener('click', () => setCamera('front'));
 
 // ---------- render ----------
 function render() {
@@ -278,7 +291,8 @@ function render() {
       ${p.status === 'solving' ? '<div>Finding stars…</div><div class="bar"><i style="width:60%"></i></div>' : ''}
       ${p.status === 'solved' ? `<div class="ok">${pl.nMatch} stars matched · ${pl.rmsArcsec.toFixed(0)}″ fit · ${pl.fovDeg.toFixed(0)}° view${pl.cam?.mirrored ? ' · mirrored' : ''}${pl.moon?.inFrame ? ' · Moon in frame (masked)' : ''}${pl.streaks?.length ? ` · ${pl.streaks.length} satellite trail${pl.streaks.length > 1 ? 's' : ''}` : ''}</div>
         <div>${(pl.matches ?? []).filter((m) => m.name).slice(0, 4).map((m) => escapeHtml(m.name)).join(', ')}</div>` : ''}
-      ${p.status === 'failed' ? `<div class="fail">${escapeHtml(pl?.reason ?? 'failed')}</div>` : ''}`;
+      ${p.status === 'failed' ? `<div class="fail">${escapeHtml(pl?.reason ?? 'failed')}</div>` : ''}
+      ${p.exifCamera && p.exifCamera !== state.camera ? `<div class="fail">Taken with the ${p.exifCamera === 'back' ? 'main' : 'selfie'} camera, but ${state.camera === 'back' ? 'Main' : 'Selfie'} is selected above.</div>` : ''}`;
     el.append(info); list.append(el);
   }
   const pairs = pairShots(state.photos.filter((p) => p.status === 'solved'), state.tilts);
@@ -293,5 +307,5 @@ document.addEventListener('click', (e) => {
 });
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-render();
+setCamera(state.camera);
 window.starfix = { state, call }; // handy for debugging from the console
