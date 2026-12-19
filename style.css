@@ -54,4 +54,3 @@ ol { padding-left: 20px; line-height: 1.5; font-size: 15px; }
 .seg { display: inline-flex; border: 1px solid var(--ink-dim); border-radius: 10px; overflow: hidden; }
 .seg button { background: transparent; border: 0; border-radius: 0; padding: 8px 12px; color: inherit; font: inherit; }
 .seg button[aria-checked="true"] { background: var(--ink-faint); color: var(--ink); }
-body[data-camera="front"] .only-back, body[data-camera="back"] .only-front { display: none; }
