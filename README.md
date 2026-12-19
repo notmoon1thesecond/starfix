@@ -114,13 +114,21 @@ can see the whole thing work without a night sky.
 
 ## Validation
 
-`npm test` runs 39 tests:
+`npm test` runs 42 tests:
 - **Sky math** against astronomy-engine: apparent star places agree to < 2″ (~60 m).
 - **Plate solver** on simulated skies: 60–90° fields of view, wrong focal guesses, mirrored images,
   light pollution, and pure noise, which must be *rejected*.
 - **A real phone photo**: Nokia Lumia 1020, 4 s handheld, by Kenrick95 (CC BY-SA 4.0). It solves with
   64 stars and a 10⁻⁹⁴ false-match probability. Independent check: at the photo's EXIF time and GPS
   position, the solved image centre is 88.5° up, i.e. the photographer aimed straight up, as expected.
+- **Backyard photos with trees**: simulated bare trees, town glow and lit twigs along the bottom of the
+  frame. ≥ 75% of detections must be real stars, and the photo must solve. This came from the first real
+  test: on two iPhone 16 photos (main camera, 1 s, ISO 4000, trees and a house in frame) almost every
+  "star" the old detector found was a gap between branches or a lit roof edge, and neither photo solved.
+  Now noise is measured on open sky only, patches with dark structure (branches, roof lines) are skipped,
+  and a dot needs smooth sky around it. Both real photos solve (54 and 49 stars, Orion and Sirius),
+  checked against the photos' own GPS and time: the camera was aimed 34–40° up, as it was.
+- **Main camera, leaning phone**: 5 shots aimed ~55° up in 5 directions, 0.12 km.
 - **End-to-end sessions**: New Haven, Sydney (mirrored selfies) and Reykjavik, each 0.15–0.41 km from truth.
 - **The Moon in frame** (saturated disc + glare, offset by parallax): photos still solve to < 5″ and are flagged.
 - **Satellites** (CelesTrak elements from 18 Dec 2026, real passes):

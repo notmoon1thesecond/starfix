@@ -1,12 +1,12 @@
 // Synthetic night-sky photos + phone poses with known truth, for end-to-end tests.
 // Used by the tests and by the app's Demo mode (runs the real pipeline on synthetic data).
 import { Sky, refract } from './astro.js';
-import { skyEntries, makeCamera, skyToPixel } from './plate.js';
+import { skyEntries, makeCamera, skyToPixel, pixelToRay } from './plate.js';
 import { rng, normalize, cross, mulMM, transpose, mulMV, axisAngle, rotZ, add, scale, dot } from './linalg.js';
 import { observerEcf, satTopo, shotContext, sunlit } from './sats.js';
 
 /** Render stars (apparent EQD vectors, optionally refracted for `zenith`) into an 8-bit-like luminance image. */
-export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, noise = 2.5, F0 = 20000, seed = 1, zenith = null, hotPixels = 0, gradient = 0, moon = null, trails = [] } = {}) {
+export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, noise = 2.5, F0 = 20000, seed = 1, zenith = null, hotPixels = 0, gradient = 0, moon = null, trails = [], trees = null } = {}) {
   const { width: W, height: H } = cam; const R = rng(seed);
   const data = new Float32Array(W * H);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) data[y * W + x] = bg + gradient * (x / W) + noise * R.normal();
@@ -23,7 +23,8 @@ export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, no
     }
     truth.push({ u: p.u, v: p.v, mag: e.mag, name: e.name, peak: k });
   }
-  if (moon) {
+  if (moon?.sun) drawMoonPhase(data, cam, zenith ? { ...moon, v: refract(moon.v, zenith) } : moon, psf);
+  else if (moon) {
     // saturated lunar disc (0.26° semi-diameter) plus a broad glare halo that brightens the sky around it
     const p = skyToPixel(cam, moon.v);
     if (p) {
@@ -35,9 +36,83 @@ export function renderSky(cam, entries, { magLimit = 4.8, psf = 1.3, bg = 18, no
     }
   }
   for (const tr of trails) drawTrail(data, cam, tr.vs.map((v) => (zenith ? refract(v, zenith) : v)), tr.amp ?? 60, psf);
+  if (trees) drawTrees(data, W, H, trees);
   for (let i = 0; i < hotPixels; i++) data[Math.floor(R.u() * W * H)] += 200;
   for (let i = 0; i < data.length; i++) data[i] = Math.min(255, Math.max(0, data[i]));
   return { img: { data, width: W, height: H }, truth };
+}
+
+/**
+ * Bare winter trees along the bottom of the frame, as in a real backyard photo: town glow brightens the
+ * low sky, dark branches hide the stars behind them, and the gaps between twigs become small bright
+ * "dots" that look like stars to a naive detector. Some twigs are lit by streetlights (bright lines).
+ * trees = {seed, count, height (fraction of frame), glow, litFraction}
+ */
+export function drawTrees(data, W, H, { seed = 3, count = 7, height = 0.55, glow = 60, litFraction = 0.25 } = {}) {
+  const R = rng(seed);
+  for (let y = 0; y < H; y++) { const g = glow * Math.max(0, (y / H - (1 - height)) / height) ** 1.5; for (let x = 0; x < W; x++) data[y * W + x] += g; }
+  const stamp = (x, y, r, fn) => {
+    const r2 = r * r; const ri = Math.ceil(r);
+    for (let dy = -ri; dy <= ri; dy++) for (let dx = -ri; dx <= ri; dx++) {
+      if (dx * dx + dy * dy > r2 + 0.25) continue; const xx = Math.round(x) + dx, yy = Math.round(y) + dy;
+      if (xx >= 0 && yy >= 0 && xx < W && yy < H) fn(yy * W + xx);
+    }
+  };
+  const dark = (i) => { data[i] = Math.min(data[i], 6); };
+  const branch = (x, y, ang, len, w, depth) => {
+    if (depth === 0 || len < 4) return;
+    const lit = depth <= 2 && R.u() < litFraction;
+    const n = Math.ceil(len / 0.6); let cx = x, cy = y; let a = ang;
+    for (let i = 0; i < n; i++) {
+      a += 0.025 * R.normal(); cx += 0.6 * Math.cos(a); cy -= 0.6 * Math.sin(a);
+      stamp(cx, cy, Math.max(0.5, w / 2), lit ? (j) => { data[j] += 70; } : dark);
+    }
+    const kids = 2 + (R.u() < 0.4 ? 1 : 0);
+    for (let k = 0; k < kids; k++) branch(cx, cy, a + (R.u() - 0.5) * 1.3, len * (0.62 + 0.15 * R.u()), w * 0.68, depth - 1);
+  };
+  for (let t = 0; t < count; t++) {
+    const x0 = W * (0.1 + 0.8 * R.u());
+    branch(x0, H + 2, Math.PI / 2 + 0.3 * R.normal(), H * height * 0.35, 6 + 4 * R.u(), 9);
+  }
+}
+
+/**
+ * The Moon at its real phase: lit where the Sun shines on the visible hemisphere (4×4 supersampled),
+ * blurred by the optics, many times brighter than the sensor's clip level (so it blooms outward like a
+ * real overexposed Moon), plus a glare halo. moon = {v (where it appears), sun (unit), radiusDeg, amp, glarePx}.
+ */
+export function drawMoonPhase(data, cam, moon, psf) {
+  const { width: W, height: H } = cam; const p = skyToPixel(cam, moon.v); if (!p) return;
+  const rho = (moon.radiusDeg ?? 0.26) * Math.PI / 180; const rPx = Math.tan(rho) * cam.f;
+  const pad = Math.ceil(rPx + 4 * psf + 2);
+  const x0 = Math.max(0, Math.floor(p.u - pad)), x1 = Math.min(W - 1, Math.ceil(p.u + pad));
+  const y0 = Math.max(0, Math.floor(p.v - pad)), y1 = Math.min(H - 1, Math.ceil(p.v + pad));
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1; if (bw <= 0 || bh <= 0) return;
+  const m = moon.v, s = moon.sun; const lit = new Float32Array(bw * bh);
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    let c = 0;
+    for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
+      const ray = mulMV(cam.R, pixelToRay(cam, x - 0.375 + sx * 0.25, y - 0.375 + sy * 0.25));
+      const along = dot(ray, m); const o = scale(add(ray, scale(m, -along)), 1 / Math.sin(rho));
+      const o2 = dot(o, o); if (o2 > 1) continue;
+      const n = add(o, scale(m, -Math.sqrt(1 - o2)));                      // surface normal, facing us
+      if (dot(n, s) > 0) c++;
+    }
+    lit[(y - y0) * bw + (x - x0)] = c / 16;
+  }
+  // separable Gaussian blur of the lit mask
+  const k = []; const kr = Math.ceil(3 * psf); for (let i = -kr; i <= kr; i++) k.push(Math.exp(-(i * i) / (2 * psf * psf)));
+  const ks = k.reduce((a, b) => a + b, 0); const tmp = new Float32Array(bw * bh), out = new Float32Array(bw * bh);
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { let a = 0; for (let i = -kr; i <= kr; i++) { const xx = x + i; if (xx >= 0 && xx < bw) a += k[i + kr] * lit[y * bw + xx]; } tmp[y * bw + x] = a / ks; }
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) { let a = 0; for (let i = -kr; i <= kr; i++) { const yy = y + i; if (yy >= 0 && yy < bh) a += k[i + kr] * tmp[yy * bw + x]; } out[y * bw + x] = a / ks; }
+  const amp = moon.amp ?? 3000; const illum = (1 + dot(scale(m, -1), s)) / 2;
+  const glare = moon.glarePx ?? 6 * rPx; const gAmp = (moon.glareAmp ?? 120) * illum;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const d = Math.hypot(x - p.u, y - p.v);
+    let v = gAmp * Math.exp(-Math.max(0, d - rPx) / glare);
+    if (x >= x0 && x <= x1 && y >= y0 && y <= y1) v += amp * out[(y - y0) * bw + (x - x0)];
+    data[y * W + x] += v;
+  }
 }
 
 /** Paint a satellite trail (a polyline of sky directions) with the star PSF across it. */

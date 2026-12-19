@@ -267,7 +267,9 @@ export function solvePlate(dets, opts) {
   const checks = {
     enoughStars: matches.length >= 6,
     falseAlarm: logFA < Math.log(1e-4),
-    brightMatched: brightHit >= 0.6 * nb,
+    // real backyards have lamps, lit gutters and clouds among the brightest dots; when the match itself
+    // is overwhelming (≥ 15 stars, coincidence odds < 1e-15) that's no reason to doubt it
+    brightMatched: brightHit >= 0.6 * nb || (matches.length >= 15 && logFA < Math.log(1e-15)),
     brightnessOrder: matches.length < 8 || rho > 0.3,
     focalSane: Math.abs(cam.f / fCam0 - 1) < 0.15,
   };

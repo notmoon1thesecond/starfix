@@ -33,6 +33,12 @@ export function bgAt(bg, x, y) {
   return (g[y0 * w + x0] * (1 - tx) + g[y0 * w + x1] * tx) * (1 - ty) + (g[y1 * w + x0] * (1 - tx) + g[y1 * w + x1] * tx) * ty;
 }
 
+function madOf(a) {
+  a.sort((x, y) => x - y); const med = a[a.length >> 1];
+  const d = a.map((v) => Math.abs(v - med)).sort((x, y) => x - y);
+  return 1.4826 * d[d.length >> 1] || 1e-6;
+}
+
 export function robustSigma(arr, step) {
   const s = [];
   for (let i = 0; i < arr.length; i += step) s.push(arr[i]);
@@ -53,8 +59,31 @@ export function detectStars(img, { k = 5, maxStars = 120, border = 8, maxCorePx 
     let s = 0; for (let dy = -1; dy <= 1; dy++) { const o = (y + dy) * W + x; s += res[o - 1] + res[o] + res[o + 1]; }
     sm[y * W + x] = s / 9;
   }
-  const step = Math.max(1, Math.floor((W * H) / 200000));
-  const sigma = robustSigma(res, step), sigmaS = robustSigma(sm, step);
+  // Noise is measured on open sky only. Per-block spread of the smoothed residual: smooth sky blocks have
+  // the least; branches, roof lines and lit leaves are textured and much higher. Trees covering half the
+  // frame would otherwise inflate the noise estimate and hide every real star.
+  const gw = Math.ceil(W / block), gh = Math.ceil(H / block);
+  const bMadS = new Float32Array(gw * gh), bMad = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const a1 = [], a2 = [];
+    for (let y = gy * block + 1; y < Math.min(H - 1, (gy + 1) * block); y += 2) for (let x = gx * block + 1; x < Math.min(W - 1, (gx + 1) * block); x += 2) { a1.push(sm[y * W + x]); a2.push(res[y * W + x]); }
+    bMadS[gy * gw + gx] = a1.length > 8 ? madOf(a1) : Infinity; bMad[gy * gw + gx] = a2.length > 8 ? madOf(a2) : Infinity;
+  }
+  const q = (arr, f) => { const s2 = Array.from(arr).filter(Number.isFinite).sort((x, y) => x - y); return s2[Math.floor(f * (s2.length - 1))] || 1e-6; };
+  const sigmaS = q(bMadS, 0.3), sigma = q(bMad, 0.3);
+  // texture: the share of a block's pixels well below its median. Open sky: none. Branches and roof lines
+  // (even thin ones, even with lit twigs among them): many. A robust spread alone would ignore thin branches.
+  const busy = new Uint8Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) for (let gx = 0; gx < gw; gx++) {
+    const a1 = [];
+    for (let y = gy * block + 1; y < Math.min(H - 1, (gy + 1) * block); y += 2) for (let x = gx * block + 1; x < Math.min(W - 1, (gx + 1) * block); x += 2) a1.push(sm[y * W + x]);
+    if (a1.length < 9) continue;
+    a1.sort((x, y) => x - y); const med = a1[a1.length >> 1];
+    // count only DARK outliers: a bright star (even Sirius with its halo) makes none; branches and roofs do
+    let far = 0; for (const v of a1) if (v < med - 5 * sigmaS) far++;
+    busy[gy * gw + gx] = bMadS[gy * gw + gx] > 2 * sigmaS || far > 0.015 * a1.length ? 1 : 0;
+  }
+  const textured = (x, y) => busy[Math.min(gh - 1, (y / block) | 0) * gw + Math.min(gw - 1, (x / block) | 0)] === 1;
   const T = k * sigmaS;
   const cands = [];
   for (let y = border; y < H - border; y++) for (let x = border; x < W - border; x++) {
@@ -65,7 +94,7 @@ export function detectStars(img, { k = 5, maxStars = 120, border = 8, maxCorePx 
       if (!dx && !dy) continue; const u = sm[i + dy * W + dx];
       if (u > v || (u === v && (dy < 0 || (dy === 0 && dx < 0)))) { isMax = false; break; }
     }
-    if (isMax && !(exclude && exclude(x, y))) cands.push({ x, y, v });
+    if (isMax && !(exclude && exclude(x, y)) && !textured(x, y)) cands.push({ x, y, v });
   }
   const out = [];
   for (const c of cands) {
@@ -102,6 +131,8 @@ export function detectStars(img, { k = 5, maxStars = 120, border = 8, maxCorePx 
       if (d2 >= 100 && d2 <= 196 && yy >= 0 && yy < H && xx >= 0 && xx < W) ring.push(res[yy * W + xx]);
     }
     ring.sort((a, b) => a - b); const local = ring.length ? ring[ring.length >> 1] : 0;
+    // a star sits in smooth sky: a gap between dark branches has dark pixels all around it
+    if (ring.length && local - ring[Math.floor(0.05 * ring.length)] > 4 * sigma) continue;
     let flux = 0;
     for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
       const yy = c.y + dy, xx = c.x + dx; if (yy >= 0 && yy < H && xx >= 0 && xx < W && dx * dx + dy * dy <= 49) flux += res[yy * W + xx] - local;

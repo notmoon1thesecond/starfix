@@ -7,8 +7,9 @@ PROCESS AT A GLANCE (each step: problem -> idea -> test -> result)
   v3 Moon/trail problems   -> mask, detect             -> photos solve again
   v4 satellite trails      -> 2nd independent source   -> ~0.01-0.2 km (sim)
   v5 main (back) camera    -> phone leans, not flat    -> 0.12 km (sim)
-  v6 Moon + 1-3 stars      -> fallback for bad skies   -> in progress
-  next: water-pan horizon (no tilt sensor), real-sky field test
+  v6 FIRST REAL PHOTOS     -> trees fooled detector    -> 0/2 solved -> 2/2 solved
+  v7 Moon + 1-3 stars      -> fallback for bad skies   -> in progress
+  next: full real session with tilt readings, water-pan horizon (no tilt sensor)
 
 MY ROLE (fill in honestly; MIT asks what you personally did)
 - Idea, goals and constraints: me.
@@ -63,7 +64,19 @@ GOAL / CONSTRAINTS
   Fix: measure turning about the vertical, on whichever camera axis is level.
 - Simulation: 5 leaning shots -> 0.12 km.
 
-7. IN PROGRESS: Moon fallback for bad skies
+7. FIRST REAL-SKY TEST (iPhone 16, main camera, backyard)
+- Result: 0 of 2 photos solved. Simulation had never included trees.
+- Diagnosis: overlaid the detections on the photos -> almost every "star" was a bright
+  gap between dark branches, or a lit roof edge. Real stars were drowned out.
+  The trees also inflated the measured noise level, hiding faint stars.
+- Fixes: measure noise on open sky only; skip patches with dark structure (branches);
+  require smooth sky around each star; don't let lamps/clouds veto an overwhelming match.
+- Verified with the photos' own GPS + time: solved pointing was 34-40 deg up, correct.
+  Orion's Belt, Betelgeuse, Sirius identified. 0/2 -> 2/2 solved (54 and 49 stars).
+- Added simulated trees to the simulator so this can't silently break again.
+- Lesson: simulation only tests what you thought of. Real data found the gap.
+
+8. IN PROGRESS: Moon fallback for bad skies
 - Idea flipped: the Moon's position shift (parallax) becomes the measurement.
 - Moon + only 1-3 bright stars gives a rough fix (~tens to hundreds of km).
 - Found a simulator bug along the way: it drew the Moon without atmospheric bending
